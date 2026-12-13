@@ -42,6 +42,14 @@
 
 Creador - Alexander Gonzalez
 
+## Imagen del juego en progreso
+
+<img width="1145" height="797" alt="image" src="https://github.com/user-attachments/assets/16e10dd8-80cc-4767-9fbb-b315ffbe8a07" />
+
+<img width="1109" height="790" alt="image" src="https://github.com/user-attachments/assets/8be4c833-3ae5-4701-9591-89a368e93e23" />
+
+
+
 ## 🚀 Estructura del Repositorio
 
 * `index.html`: Aplicación web completa del videojuego (HTML5 Canvas, motores de física, renderizado y audio `Tone.js`).
