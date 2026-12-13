@@ -40,6 +40,8 @@
 3. **Amazon DynamoDB:** Base de datos NoSQL (`CloudContraScores`) para persistir el ranking global de jugadores con latencia de milisegundos.
 4. **Amazon Bedrock:** Generación de reportes tácticos personalizados mediante IA generativa al finalizar la partida.
 
+Creador - Alexander Gonzalez
+
 ## 🚀 Estructura del Repositorio
 
 * `index.html`: Aplicación web completa del videojuego (HTML5 Canvas, motores de física, renderizado y audio `Tone.js`).
