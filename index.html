@@ -25,7 +25,6 @@
             background: linear-gradient(180deg, #070b14 0%, #111827 65%, #1e1b4b 100%);
             box-shadow: 0 0 30px rgba(245, 158, 11, 0.2);
         }
-        /* Efecto CRT sutil */
         .crt-overlay {
             background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
             background-size: 100% 4px, 6px 100%;
@@ -89,13 +88,13 @@
             <!-- Pantalla de Inicio / Pausa / Game Over -->
             <div id="overlay-screen" class="absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex flex-col items-center justify-center p-4 text-center z-10">
                 <span class="px-3 py-1 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold mb-3">
-                    MISIÓN: DEFENDER LA CIUDAD CLOUD
+                    MISIÓN: DEFENDER LA CIUDAD Y LA JUNGLA CLOUD
                 </span>
                 <h2 id="overlay-title" class="font-arcade text-xl sm:text-3xl md:text-4xl text-white mb-2 leading-relaxed">
                     CLOUD <span class="text-amber-400">CONTRA</span>
                 </h2>
                 <p id="overlay-subtitle" class="text-slate-300 text-xs sm:text-sm max-w-md mb-6">
-                    Avanza por la ciudad nocturna, activa los <strong class="text-emerald-400">Checkpoints AWS</strong>, conquista los 4 niveles y recoge cápsulas de <strong class="text-amber-400">Lambda [L]</strong> y <strong class="text-cyan-400">Bedrock [B]</strong>.
+                    Activa los <strong class="text-emerald-400">Checkpoints AWS</strong>, supera los <strong class="text-amber-400">5 niveles</strong> hasta llegar a la Jungla y recoge cápsulas de <strong class="text-cyan-400">Azul [B]</strong>, <strong class="text-amber-400">Triple [L]</strong> y <strong class="text-red-400">Lanzallamas [F]</strong>.
                 </p>
 
                 <!-- Input para guardar puntaje en DynamoDB real -->
@@ -170,15 +169,17 @@
 
     <script>
         /**
-         * ARQUITECTURA DEL JUEGO: CLOUD CONTRA (4 NIVELES + CHECKPOINTS AWS)
-         * Motor 2D completo con física natural, Nivel 1 en ciudad con árboles y francotiradores,
-         * Nivel 2 en Jeep de Guerra, Nivel 3 en Helicóptero y Nivel 4 en Tanque Pesado.
+         * ARQUITECTURA DEL JUEGO: CLOUD CONTRA (5 NIVELES + JEFES PERSONALIZADOS)
+         * Nivel 1: Ciudad Nocturna vs Robot Blanco "IA" (estilo ASIMO)
+         * Nivel 2: Autopista en Jeep vs Roxs Dev (Cabello Rosado y Lentes)
+         * Nivel 3: Helicóptero sobre Océano y Acantilados Contra vs Santa Dev
+         * Nivel 4: Tanque Pesado vs Dev Polera Negra Código Facilito
+         * Nivel 5: Jungla Cloud vs Codi Gigante con Bombillo de Idea
          */
 
         const canvas = document.getElementById('gameCanvas');
         const ctx = canvas.getContext('2d');
 
-        // Resolución lógica interna estilo arcade 16:9
         const GAME_WIDTH = 800;
         const GAME_HEIGHT = 450;
         canvas.width = GAME_WIDTH;
@@ -253,6 +254,8 @@
                     synth.triggerAttackRelease('C6', '32n', now);
                 } else if (type === 'spread') {
                     synth.triggerAttackRelease(['E6', 'G6'], '32n', now);
+                } else if (type === 'flame') {
+                    noiseSynth.triggerAttackRelease('32n', now);
                 } else if (type === 'jump') {
                     synth.triggerAttackRelease('G4', '16n', now);
                 } else if (type === 'powerup') {
@@ -307,6 +310,9 @@
         let boss = null;
         let cityBuildings = [];
         let cityTrees = [];
+        let contraIslands = [];
+        let junglePalms = [];
+        let jungleVines = [];
         let roadObstacles = [];
         let terrainPoints = [];
         let checkpoints = [];
@@ -317,6 +323,7 @@
         const LEVEL2_END_X = UNIFORM_LEVEL_END_X;
         const LEVEL3_END_X = UNIFORM_LEVEL_END_X;
         const LEVEL4_END_X = UNIFORM_LEVEL_END_X;
+        const LEVEL5_END_X = UNIFORM_LEVEL_END_X;
 
         function getTerrainY(worldX) {
             if (currentLevel !== 4 || terrainPoints.length === 0) return 380;
@@ -362,7 +369,7 @@
         }
 
         class Bullet {
-            constructor(x, y, vx, vy, color = '#fbbf24', radius = 4.5, piercing = false) {
+            constructor(x, y, vx, vy, color = '#fbbf24', radius = 4.5, piercing = false, isFlame = false) {
                 this.x = x;
                 this.y = y;
                 this.vx = vx;
@@ -370,20 +377,46 @@
                 this.color = color;
                 this.radius = radius;
                 this.piercing = piercing;
+                this.isFlame = isFlame;
+                this.life = isFlame ? 28 : 220;
                 this.active = true;
             }
             update() {
                 this.x += this.vx;
                 this.y += this.vy;
-                if (this.x < cameraX - 60 || this.x > cameraX + GAME_WIDTH + 60 || this.y < -60 || this.y > GAME_HEIGHT + 60) {
+                this.life--;
+                if (this.isFlame) {
+                    this.radius += 0.45;
+                    this.y += (Math.random() - 0.5) * 2.2;
+                }
+                if (this.life <= 0 || this.x < cameraX - 80 || this.x > cameraX + GAME_WIDTH + 80 || this.y < -80 || this.y > GAME_HEIGHT + 80) {
                     this.active = false;
                 }
             }
             draw() {
+                const sx = this.x - cameraX;
+                if (this.isFlame) {
+                    ctx.save();
+                    ctx.fillStyle = this.life > 16 ? '#ef4444' : (this.life > 8 ? '#f97316' : '#facc15');
+                    ctx.beginPath();
+                    ctx.arc(sx, this.y, this.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#fef08a';
+                    ctx.beginPath();
+                    ctx.arc(sx, this.y, this.radius * 0.45, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                    return;
+                }
                 ctx.fillStyle = this.color;
                 ctx.beginPath();
-                ctx.arc(this.x - cameraX, this.y, this.radius, 0, Math.PI * 2);
+                ctx.arc(sx, this.y, this.radius, 0, Math.PI * 2);
                 ctx.fill();
+                if (this.piercing) {
+                    ctx.strokeStyle = '#bae6fd';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                }
             }
         }
 
@@ -412,7 +445,7 @@
                 if (mode === 2) {
                     this.w = 88;
                     this.h = 56;
-                    this.jumpPower = -8.4;
+                    this.jumpPower = -10.2;
                     this.facing = 1;
                     this.crouching = false;
                 } else if (mode === 3) {
@@ -434,6 +467,9 @@
             }
 
             update() {
+                if (this.shootCooldown > 0) this.shootCooldown--;
+                if (isNaN(this.shootCooldown)) this.shootCooldown = 0;
+
                 if (currentLevel === 4) {
                     this.facing = 1;
                     this.crouching = false;
@@ -470,7 +506,6 @@
                         this.grounded = true;
                     }
 
-                    if (this.shootCooldown > 0) this.shootCooldown--;
                     if (keys.shoot && this.shootCooldown <= 0) {
                         this.shoot();
                     }
@@ -504,7 +539,6 @@
                     if (this.y < 42) this.y = 42;
                     if (this.y > 312) this.y = 312;
 
-                    if (this.shootCooldown > 0) this.shootCooldown--;
                     if (keys.shoot && this.shootCooldown <= 0) {
                         this.shoot();
                     }
@@ -547,7 +581,6 @@
                         this.grounded = true;
                     }
 
-                    if (this.shootCooldown > 0) this.shootCooldown--;
                     if (keys.shoot && this.shootCooldown <= 0) {
                         this.shoot();
                     }
@@ -555,6 +588,7 @@
                     return;
                 }
 
+                // Movimiento a pie (Nivel 1 Ciudad y Nivel 5 Jungla)
                 let targetVx = 0;
                 if (keys.left) {
                     targetVx = -this.speed;
@@ -602,7 +636,6 @@
                     this.x = cameraX + GAME_WIDTH - 50;
                 }
 
-                if (this.shootCooldown > 0) this.shootCooldown--;
                 if (keys.shoot && this.shootCooldown <= 0) {
                     this.shoot();
                 }
@@ -630,6 +663,7 @@
                     else if (keys.up) dirY = -0.35;
                 } else if (currentLevel === 2) {
                     if (keys.up) dirY = -0.5;
+                    else if (keys.down) dirY = 0.32;
                 } else {
                     if (keys.up && !keys.left && !keys.right) {
                         dirX = 0;
@@ -667,22 +701,27 @@
                     gunY = pivotY + ny * 42;
                 }
 
-                if (this.weapon === 'NORMAL') {
-                    bullets.push(new Bullet(gunX, gunY, nx * 6.5, ny * 6.5, '#fbbf24', 4.5));
-                    this.shootCooldown = 18;
-                    playSound('shoot');
+                if (this.weapon === 'BLUE_HEAVY') {
+                    bullets.push(new Bullet(gunX, gunY, nx * 8.5, ny * 8.5, '#38bdf8', 8.5, true, false));
+                    this.shootCooldown = 16;
+                    playSound('spread');
                 } else if (this.weapon === 'SPREAD') {
                     const baseAngle = Math.atan2(ny, nx);
                     [-0.22, 0, 0.22].forEach(offset => {
                         const a = baseAngle + offset;
-                        bullets.push(new Bullet(gunX, gunY, Math.cos(a) * 6.5, Math.sin(a) * 6.5, '#f59e0b', 5));
+                        bullets.push(new Bullet(gunX, gunY, Math.cos(a) * 6.8, Math.sin(a) * 6.8, '#f59e0b', 5, false, false));
                     });
-                    this.shootCooldown = 22;
+                    this.shootCooldown = 20;
                     playSound('spread');
-                } else if (this.weapon === 'LASER') {
-                    bullets.push(new Bullet(gunX, gunY, nx * 9.5, ny * 9.5, '#38bdf8', 6.5, true));
-                    this.shootCooldown = 14;
-                    playSound('spread');
+                } else if (this.weapon === 'FLAME') {
+                    bullets.push(new Bullet(gunX, gunY, nx * 9.5, ny * 9.5, '#ef4444', 6.5, true, true));
+                    bullets.push(new Bullet(gunX + nx * 12, gunY + ny * 12, nx * 8.5, ny * 8.5, '#f97316', 5.5, true, true));
+                    this.shootCooldown = 4;
+                    if (frameCount % 6 === 0) playSound('flame');
+                } else {
+                    bullets.push(new Bullet(gunX, gunY, nx * 6.5, ny * 6.5, '#fbbf24', 4.5, false, false));
+                    this.shootCooldown = 16;
+                    playSound('shoot');
                 }
             }
 
@@ -701,6 +740,7 @@
                     }
                     this.hp = this.maxHp;
                     this.weapon = 'NORMAL';
+                    this.shootCooldown = 0;
                     const respawnX = (savedCheckpoint && savedCheckpoint.level === currentLevel)
                         ? savedCheckpoint.x
                         : 110;
@@ -886,6 +926,14 @@
                         ctx.fillRect(sx + 18, sy + 4, 18, 5);
                         ctx.fillStyle = '#38bdf8';
                         ctx.fillRect(sx + 34, sy + 3, 4, 4);
+                    } else if (keys.down) {
+                        ctx.save();
+                        ctx.translate(sx + 18, sy + 12);
+                        ctx.rotate(0.32);
+                        ctx.fillRect(0, 0, 22, 5);
+                        ctx.fillStyle = '#38bdf8';
+                        ctx.fillRect(20, 0, 4, 4);
+                        ctx.restore();
                     } else {
                         ctx.fillRect(sx + 18, sy + 11, 22, 5);
                         ctx.fillStyle = '#38bdf8';
@@ -939,6 +987,7 @@
                     return;
                 }
 
+                // Comando a pie (Nivel 1 Ciudad y Nivel 5 Jungla)
                 ctx.translate(drawX + this.w / 2, drawY + this.h / 2);
                 ctx.scale(this.facing, 1);
 
@@ -1412,11 +1461,11 @@
             constructor(x, y, type) {
                 this.x = x;
                 this.y = y;
-                this.w = 32;
-                this.h = 22;
+                this.w = 34;
+                this.h = 24;
                 this.type = type;
                 this.baseY = y;
-                this.vx = 1.25;
+                this.vx = -1.35;
                 this.vy = 0;
                 this.cracked = false;
                 this.grounded = false;
@@ -1425,33 +1474,53 @@
             crackOpen() {
                 if (this.cracked) return;
                 this.cracked = true;
-                this.vx = 0;
-                this.vy = -3.2;
-                createExplosion(this.x + this.w / 2, this.y + this.h / 2, '#fbbf24', 12);
+                this.vx = -0.35;
+                this.vy = currentLevel === 3 ? 0 : -2.6;
+                const burstColor = this.type === 'FLAME' ? '#ef4444' : (this.type === 'BLUE_HEAVY' ? '#38bdf8' : '#fbbf24');
+                createExplosion(this.x + this.w / 2, this.y + this.h / 2, burstColor, 14);
                 playSound('hit');
             }
             update() {
                 if (!this.cracked) {
                     this.x += this.vx;
-                    this.y = this.baseY + Math.sin(this.x * 0.03) * 22;
-                    if (this.x > cameraX + GAME_WIDTH + 100) this.active = false;
+                    const waveAmp = currentLevel === 3 ? 14 : 18;
+                    this.y = this.baseY + Math.sin(this.x * 0.03) * waveAmp;
+                    if (this.x + this.w < cameraX - 80) this.active = false;
                 } else {
-                    if (!this.grounded) {
-                        this.vy += 0.22;
-                        this.y += this.vy;
-                        for (let plat of platforms) {
-                            if (this.vy >= 0 &&
-                                this.x + this.w > plat.x &&
-                                this.x < plat.x + plat.w &&
-                                this.y + this.h >= plat.y &&
-                                this.y + this.h - this.vy <= plat.y + 10) {
-                                this.y = plat.y - this.h;
+                    if (currentLevel === 3) {
+                        this.x += this.vx;
+                        this.y = this.baseY + Math.sin(frameCount * 0.12) * 10;
+                    } else if (currentLevel === 4) {
+                        const groundY = getTerrainY(this.x + this.w / 2);
+                        if (!this.grounded) {
+                            this.vy += 0.22;
+                            this.y += this.vy;
+                            if (this.y + this.h >= groundY) {
+                                this.y = groundY - this.h;
                                 this.vy = 0;
                                 this.grounded = true;
                             }
+                        } else {
+                            this.y = groundY - this.h;
+                        }
+                    } else {
+                        if (!this.grounded) {
+                            this.vy += 0.22;
+                            this.y += this.vy;
+                            for (let plat of platforms) {
+                                if (this.vy >= 0 &&
+                                    this.x + this.w > plat.x &&
+                                    this.x < plat.x + plat.w &&
+                                    this.y + this.h >= plat.y &&
+                                    this.y + this.h - this.vy <= plat.y + 10) {
+                                    this.y = plat.y - this.h;
+                                    this.vy = 0;
+                                    this.grounded = true;
+                                }
+                            }
                         }
                     }
-                    if (this.x + this.w < cameraX - 60 || this.y > GAME_HEIGHT + 40) {
+                    if (this.x + this.w < cameraX - 80 || this.y > GAME_HEIGHT + 40) {
                         this.active = false;
                     }
                 }
@@ -1459,49 +1528,77 @@
             draw() {
                 const dx = Math.floor(this.x - cameraX);
                 const dy = Math.floor(this.y);
-                const mainColor = this.type === 'SPREAD' ? '#f59e0b' : '#06b6d4';
+                const mainColor = this.type === 'FLAME'
+                    ? '#ef4444'
+                    : (this.type === 'BLUE_HEAVY' ? '#38bdf8' : '#f59e0b');
+                const letter = this.type === 'FLAME'
+                    ? 'F'
+                    : (this.type === 'BLUE_HEAVY' ? 'B' : 'L');
 
                 if (!this.cracked) {
                     ctx.fillStyle = '#94a3b8';
-                    ctx.fillRect(dx - 3, dy + 8, 38, 6);
+                    ctx.fillRect(dx - 3, dy + 9, 40, 6);
 
                     ctx.fillStyle = mainColor;
                     ctx.beginPath();
-                    ctx.ellipse(dx + 16, dy + 11, 15, 10, 0, 0, Math.PI * 2);
+                    ctx.ellipse(dx + 17, dy + 12, 16, 11, 0, 0, Math.PI * 2);
                     ctx.fill();
 
                     ctx.fillStyle = '#090d16';
-                    ctx.font = 'bold 10px monospace';
-                    ctx.fillText(this.type === 'SPREAD' ? 'L' : 'B', dx + 13, dy + 15);
+                    ctx.font = 'bold 11px monospace';
+                    ctx.fillText(letter, dx + 13, dy + 16);
                 } else {
                     const glow = Math.sin(frameCount * 0.25) * 3;
                     ctx.strokeStyle = mainColor;
                     ctx.lineWidth = 2;
                     ctx.beginPath();
-                    ctx.arc(dx + 16, dy + 11, 14 + glow, 0, Math.PI * 2);
+                    ctx.arc(dx + 17, dy + 12, 15 + glow, 0, Math.PI * 2);
                     ctx.stroke();
 
                     ctx.fillStyle = '#0f172a';
-                    ctx.fillRect(dx + 4, dy + 1, 24, 20);
+                    ctx.fillRect(dx + 4, dy + 1, 26, 22);
                     ctx.strokeStyle = mainColor;
-                    ctx.strokeRect(dx + 4, dy + 1, 24, 20);
+                    ctx.strokeRect(dx + 4, dy + 1, 26, 22);
 
                     ctx.fillStyle = mainColor;
                     ctx.font = 'bold 12px monospace';
-                    ctx.fillText(this.type === 'SPREAD' ? 'L' : 'B', dx + 12, dy + 15);
+                    ctx.fillText(letter, dx + 13, dy + 16);
                 }
             }
         }
 
+        function spawnLevelPowerup() {
+            if (powerups.length > 0) return;
+
+            const types = ['BLUE_HEAVY', 'SPREAD', 'FLAME'];
+            const pType = types[Math.floor(Math.random() * types.length)];
+            const spawnX = cameraX + GAME_WIDTH + 30;
+
+            let spawnY = 235;
+            if (currentLevel === 3) {
+                spawnY = 220 + Math.floor(Math.random() * 45);
+            } else if (currentLevel === 4) {
+                spawnY = Math.max(210, getTerrainY(spawnX) - 55);
+            } else if (currentLevel === 2) {
+                spawnY = 275;
+            } else {
+                spawnY = 250;
+            }
+
+            powerups.push(new PowerUpCapsule(spawnX, spawnY, pType));
+        }
+
+        // JEFES PERSONALIZADOS POR NIVEL:
+        // variant = 'ASIMO_IA' (Nivel 1), 'ROXS_DEV' (Nivel 2), 'SANTA_DEV' (Nivel 3), 'BLACK_SHIRT_DEV' (Nivel 4)
         class MonolithBoss {
-            constructor(x, y, whiteArmor = false) {
+            constructor(x, y, variant = 'COMMANDO') {
                 this.x = x;
                 this.y = y;
                 this.w = 112;
                 this.h = 165;
-                this.hp = 65;
-                this.maxHp = 65;
-                this.whiteArmor = whiteArmor;
+                this.hp = 130;
+                this.maxHp = 130;
+                this.variant = variant;
                 this.active = true;
                 this.attackTimer = 0;
                 this.moveDir = -1;
@@ -1509,16 +1606,24 @@
 
             update() {
                 this.attackTimer++;
-                const baseTop = this.whiteArmor ? getTerrainY(this.x + this.w / 2) - this.h - 14 : 195;
-                const baseBot = this.whiteArmor ? getTerrainY(this.x + this.w / 2) - this.h + 4 : 222;
+                const isGroundBoss = this.variant === 'BLACK_SHIRT_DEV';
+                const baseTop = isGroundBoss ? getTerrainY(this.x + this.w / 2) - this.h - 14 : 195;
+                const baseBot = isGroundBoss ? getTerrainY(this.x + this.w / 2) - this.h + 4 : 222;
                 this.y += this.moveDir * 0.35;
                 if (this.y < baseTop) this.moveDir = 1;
                 if (this.y > baseBot) this.moveDir = -1;
 
                 if (this.attackTimer % 185 === 0) {
                     const count = this.hp < this.maxHp / 2 ? 4 : 3;
+                    const bulletColor = this.variant === 'ASIMO_IA'
+                        ? '#38bdf8'
+                        : (this.variant === 'ROXS_DEV'
+                            ? '#f472b6'
+                            : (this.variant === 'SANTA_DEV'
+                                ? '#ef4444'
+                                : (this.variant === 'BLACK_SHIRT_DEV' ? '#22c55e' : '#f97316')));
                     for (let i = 0; i < count; i++) {
-                        enemyBullets.push(new Bullet(this.x + 25, this.y + 38, -2.6 - (i * 0.35), -1.8 + (i * 0.9), '#f97316', 6));
+                        enemyBullets.push(new Bullet(this.x + 25, this.y + 42, -2.6 - (i * 0.35), -1.8 + (i * 0.9), bulletColor, 6));
                     }
                     playSound('explosion');
                 }
@@ -1528,20 +1633,369 @@
                 const dx = Math.floor(this.x - cameraX);
                 const dy = Math.floor(this.y);
                 const pulse = Math.sin(this.attackTimer * 0.1) * 3;
-                const primaryArmor = this.whiteArmor ? '#f8fafc' : '#166534';
-                const secondaryArmor = this.whiteArmor ? '#e2e8f0' : '#15803d';
-                const limbArmor = this.whiteArmor ? '#cbd5e1' : '#14532d';
 
+                // JEFE NIVEL 2: ROXS DEV (CABELLO LARGO ROSADO/FUCSIA Y LENTES GRANDES)
+                if (this.variant === 'ROXS_DEV') {
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(dx + 22, dy + 114, 24, 40);
+                    ctx.fillRect(dx + 66, dy + 114, 24, 40);
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(dx + 18, dy + 150, 30, 15);
+                    ctx.fillRect(dx + 64, dy + 150, 30, 15);
+
+                    ctx.fillStyle = '#db2777';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 18, dy + 12, 76, 86, 24);
+                    ctx.fill();
+                    ctx.fillStyle = '#f472b6';
+                    ctx.fillRect(dx + 22, dy + 24, 14, 66);
+                    ctx.fillRect(dx + 76, dy + 24, 14, 66);
+
+                    ctx.fillStyle = '#64748b';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 16, dy + 50, 80, 66, 14);
+                    ctx.fill();
+                    ctx.strokeStyle = '#334155';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(dx + 56, dy + 82, 16, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.lineWidth = 1.5;
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 46, dy + 50);
+                    ctx.lineTo(dx + 56, dy + 68);
+                    ctx.lineTo(dx + 66, dy + 50);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#f1f5f9';
+                    ctx.fillRect(dx + 2, dy + 54, 16, 40);
+                    ctx.fillRect(dx + 94, dy + 54, 16, 40);
+
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(dx - 28, dy + 58, 36, 14);
+                    ctx.fillStyle = '#f472b6';
+                    ctx.fillRect(dx - 32, dy + 60, 6, 10);
+
+                    ctx.fillStyle = '#fde68a';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 32, dy + 14, 48, 36, 16);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#ec4899';
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 28, dy + 26);
+                    ctx.quadraticCurveTo(dx + 56, dy + 4, dx + 84, dy + 28);
+                    ctx.lineTo(dx + 84, dy + 12);
+                    ctx.lineTo(dx + 28, dy + 12);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#090d16';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(dx + 33, dy + 22, 19, 15);
+                    ctx.strokeRect(dx + 56, dy + 22, 19, 15);
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 52, dy + 27);
+                    ctx.lineTo(dx + 56, dy + 27);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#090d16';
+                    ctx.fillRect(dx + 40, dy + 27, 4, 4);
+                    ctx.fillRect(dx + 63, dy + 27, 4, 4);
+
+                    ctx.fillStyle = '#e11d48';
+                    ctx.fillRect(dx + 48, dy + 41, 12, 3);
+
+                    ctx.fillStyle = '#f472b6';
+                    ctx.font = 'bold 8px "Press Start 2P"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('ROXS DEV', dx + 56, dy - 22);
+                    ctx.textAlign = 'left';
+
+                    ctx.fillStyle = '#090d16';
+                    ctx.fillRect(dx + 10, dy - 16, 92, 9);
+                    ctx.fillStyle = '#f472b6';
+                    ctx.fillRect(dx + 10, dy - 16, 92 * (this.hp / this.maxHp), 9);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(dx + 10, dy - 16, 92, 9);
+                    return;
+                }
+
+                // 4 - JEFE NIVEL 1: ROBOT BLANCO ESTILO ASIMO CON "IA" EN EL PECHO
+                if (this.variant === 'ASIMO_IA') {
+                    ctx.fillStyle = '#e2e8f0';
+                    ctx.fillRect(dx + 18, dy + 106, 26, 48);
+                    ctx.fillRect(dx + 68, dy + 106, 26, 48);
+                    ctx.fillStyle = '#94a3b8';
+                    ctx.fillRect(dx + 20, dy + 124, 22, 10);
+                    ctx.fillRect(dx + 70, dy + 124, 22, 10);
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 10, dy + 150, 36, 15, 6);
+                    ctx.roundRect(dx + 62, dy + 150, 36, 15, 6);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 88, dy + 44, 20, 56, 8);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 14, dy + 42, 82, 66, 18);
+                    ctx.fill();
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(dx + 46, dy + 48, 6, 4);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(dx + 56, dy + 48, 6, 4);
+
+                    ctx.fillStyle = '#0f172a';
+                    ctx.font = 'bold 20px "Press Start 2P"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('IA', dx + 55, dy + 82);
+                    ctx.textAlign = 'left';
+
+                    ctx.fillStyle = '#dc2626';
+                    ctx.fillRect(dx + 32, dy + 96, 46, 4);
+
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.arc(dx + 16, dy + 54, 15, 0, Math.PI * 2);
+                    ctx.arc(dx + 94, dy + 54, 15, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillRect(dx + 4, dy + 56, 16, 44);
+                    ctx.fillRect(dx + 88, dy + 56, 16, 44);
+
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(dx - 22, dy + 68, 30, 12);
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.fillRect(dx - 26, dy + 70, 6, 8);
+
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 28, dy + 4, 54, 38, 18);
+                    ctx.fill();
+                    ctx.strokeStyle = '#94a3b8';
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#090d16';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 30, dy + 10, 42, 26, 12);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath();
+                    ctx.arc(dx + 42, dy + 23, 5 + pulse * 0.2, 0, Math.PI * 2);
+                    ctx.arc(dx + 58, dy + 23, 5 + pulse * 0.2, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.font = 'bold 8px "Press Start 2P"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('ROBOT IA-01', dx + 56, dy - 22);
+                    ctx.textAlign = 'left';
+
+                    ctx.fillStyle = '#090d16';
+                    ctx.fillRect(dx + 10, dy - 16, 92, 9);
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.fillRect(dx + 10, dy - 16, 92 * (this.hp / this.maxHp), 9);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(dx + 10, dy - 16, 92, 9);
+                    return;
+                }
+
+                // 3 - JEFE NIVEL 3: DEV CON GORRO DE SANTA CLAUS Y SUÉTER A RAYAS
+                if (this.variant === 'SANTA_DEV') {
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(dx + 20, dy + 112, 28, 42);
+                    ctx.fillRect(dx + 64, dy + 112, 28, 42);
+                    ctx.fillStyle = '#090d16';
+                    ctx.fillRect(dx + 16, dy + 150, 34, 15);
+                    ctx.fillRect(dx + 62, dy + 150, 34, 15);
+
+                    ctx.fillStyle = '#a8a29e';
+                    ctx.fillRect(dx + 12, dy + 48, 88, 66);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(dx + 12, dy + 58, 88, 10);
+                    ctx.fillStyle = '#0284c7';
+                    ctx.fillRect(dx + 12, dy + 68, 88, 11);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(dx + 12, dy + 79, 88, 10);
+                    ctx.fillStyle = '#e7e5e4';
+                    ctx.fillRect(dx + 12, dy + 89, 88, 10);
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(dx + 12, dy + 99, 88, 10);
+
+                    ctx.fillStyle = '#a8a29e';
+                    ctx.fillRect(dx - 4, dy + 52, 18, 44);
+                    ctx.fillRect(dx + 98, dy + 52, 18, 44);
+                    ctx.fillStyle = '#0284c7';
+                    ctx.fillRect(dx - 4, dy + 66, 18, 12);
+                    ctx.fillRect(dx + 98, dy + 66, 18, 12);
+
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(dx - 28, dy + 56, 36, 14);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(dx - 32, dy + 58, 6, 10);
+
+                    ctx.fillStyle = '#d97706';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 30, dy + 14, 52, 36, 14);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#292524';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 32, dy + 34, 46, 16, 8);
+                    ctx.fill();
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(dx + 44, dy + 40, 14, 4);
+
+                    ctx.strokeStyle = '#cbd5e1';
+                    ctx.lineWidth = 2;
+                    ctx.strokeRect(dx + 34, dy + 23, 16, 11);
+                    ctx.strokeRect(dx + 54, dy + 23, 16, 11);
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 50, dy + 28);
+                    ctx.lineTo(dx + 54, dy + 28);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(dx + 39, dy + 27, 4, 4);
+                    ctx.fillRect(dx + 59, dy + 27, 4, 4);
+
+                    ctx.fillStyle = '#dc2626';
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 28, dy + 16);
+                    ctx.lineTo(dx + 56, dy - 10);
+                    ctx.lineTo(dx + 88, dy + 16);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 26, dy + 11, 60, 9, 4);
+                    ctx.fill();
+                    ctx.beginPath();
+                    ctx.arc(dx + 88, dy + 12, 7, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#ef4444';
+                    ctx.font = 'bold 8px "Press Start 2P"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('SANTA DEV', dx + 56, dy - 22);
+                    ctx.textAlign = 'left';
+
+                    ctx.fillStyle = '#090d16';
+                    ctx.fillRect(dx + 10, dy - 16, 92, 9);
+                    ctx.fillStyle = '#ef4444';
+                    ctx.fillRect(dx + 10, dy - 16, 92 * (this.hp / this.maxHp), 9);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(dx + 10, dy - 16, 92, 9);
+                    return;
+                }
+
+                // 2 - JEFE NIVEL 4: DEV CON POLERA NEGRA CÓDIGO FACILITO, CHAQUETA NEGRA Y LENTES
+                if (this.variant === 'BLACK_SHIRT_DEV') {
+                    ctx.fillStyle = '#0f172a';
+                    ctx.fillRect(dx + 22, dy + 112, 26, 42);
+                    ctx.fillRect(dx + 64, dy + 112, 26, 42);
+                    ctx.fillStyle = '#1e293b';
+                    ctx.fillRect(dx + 18, dy + 150, 32, 15);
+                    ctx.fillRect(dx + 62, dy + 150, 32, 15);
+
+                    ctx.fillStyle = '#18181b';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 10, dy + 46, 92, 68, 12);
+                    ctx.fill();
+                    ctx.strokeStyle = '#3f3f46';
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#09090b';
+                    ctx.fillRect(dx + 32, dy + 48, 48, 64);
+
+                    ctx.fillStyle = '#34d399';
+                    ctx.beginPath();
+                    ctx.arc(dx + 43, dy + 66, 6, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#ffffff';
+                    ctx.font = 'bold 7px monospace';
+                    ctx.fillText('CF 10', dx + 52, dy + 69);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(dx + 40, dy + 78, 12, 14);
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillRect(dx + 55, dy + 78, 12, 14);
+
+                    ctx.fillStyle = '#18181b';
+                    ctx.fillRect(dx - 4, dy + 50, 16, 48);
+                    ctx.fillRect(dx + 98, dy + 50, 16, 48);
+
+                    ctx.fillStyle = '#27272a';
+                    ctx.fillRect(dx - 28, dy + 56, 36, 14);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.fillRect(dx - 32, dy + 58, 6, 10);
+
+                    ctx.fillStyle = '#d97706';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 30, dy + 12, 52, 36, 14);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#09090b';
+                    ctx.beginPath();
+                    ctx.roundRect(dx + 28, dy + 4, 56, 16, 8);
+                    ctx.fill();
+
+                    ctx.strokeStyle = '#09090b';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(dx + 33, dy + 21, 17, 12);
+                    ctx.strokeRect(dx + 54, dy + 21, 17, 12);
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 50, dy + 26);
+                    ctx.lineTo(dx + 54, dy + 26);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#09090b';
+                    ctx.fillRect(dx + 39, dy + 25, 4, 4);
+                    ctx.fillRect(dx + 60, dy + 25, 4, 4);
+
+                    ctx.fillStyle = '#78350f';
+                    ctx.fillRect(dx + 45, dy + 39, 14, 3);
+
+                    ctx.fillStyle = '#34d399';
+                    ctx.font = 'bold 8px "Press Start 2P"';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('DEV FACILITO', dx + 56, dy - 22);
+                    ctx.textAlign = 'left';
+
+                    ctx.fillStyle = '#090d16';
+                    ctx.fillRect(dx + 10, dy - 16, 92, 9);
+                    ctx.fillStyle = '#34d399';
+                    ctx.fillRect(dx + 10, dy - 16, 92 * (this.hp / this.maxHp), 9);
+                    ctx.strokeStyle = '#ffffff';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(dx + 10, dy - 16, 92, 9);
+                    return;
+                }
+
+                // JEFE CLÁSICO BOINA ROJA
                 ctx.fillStyle = '#090d16';
                 ctx.fillRect(dx + 14, dy + 135, 32, 30);
                 ctx.fillRect(dx + 66, dy + 135, 32, 30);
-                ctx.fillStyle = limbArmor;
+                ctx.fillStyle = '#14532d';
                 ctx.fillRect(dx + 18, dy + 115, 26, 25);
                 ctx.fillRect(dx + 68, dy + 115, 26, 25);
 
-                ctx.fillStyle = primaryArmor;
+                ctx.fillStyle = '#166534';
                 ctx.fillRect(dx + 10, dy + 42, 92, 76);
-                ctx.fillStyle = secondaryArmor;
+                ctx.fillStyle = '#15803d';
                 ctx.fillRect(dx + 18, dy + 48, 76, 46);
                 ctx.fillStyle = '#0f172a';
                 ctx.fillRect(dx + 10, dy + 104, 92, 12);
@@ -1555,7 +2009,7 @@
                 ctx.arc(dx + 56, dy + 72, 11 + pulse * 0.4, 0, Math.PI * 2);
                 ctx.fill();
 
-                ctx.fillStyle = limbArmor;
+                ctx.fillStyle = '#14532d';
                 ctx.beginPath();
                 ctx.arc(dx + 14, dy + 52, 18, 0, Math.PI * 2);
                 ctx.arc(dx + 98, dy + 52, 18, 0, Math.PI * 2);
@@ -1595,13 +2049,284 @@
             }
         }
 
+        // 1 - JEFE FINAL DEL NIVEL 5: CODI CON DEDO LEVANTADO Y BOMBILLO DE IDEA ENCENDIDO
+        class CodiBoss {
+            constructor(x, y) {
+                this.x = x;
+                this.y = y;
+                this.w = 138;
+                this.h = 175;
+                this.hp = 280;
+                this.maxHp = 280;
+                this.active = true;
+                this.attackTimer = 0;
+                this.baseY = y;
+            }
+
+            update() {
+                this.attackTimer++;
+                this.y = this.baseY + Math.sin(this.attackTimer * 0.06) * 14;
+
+                if (this.attackTimer % 160 === 0) {
+                    const count = this.hp < this.maxHp / 2 ? 5 : 3;
+                    for (let i = 0; i < count; i++) {
+                        enemyBullets.push(new Bullet(
+                            this.x + 12,
+                            this.y + 62,
+                            -2.8 - (i * 0.35),
+                            -1.9 + (i * 0.95),
+                            '#facc15',
+                            6.5
+                        ));
+                    }
+                    playSound('explosion');
+                }
+            }
+
+            draw() {
+                const dx = Math.floor(this.x - cameraX);
+                const dy = Math.floor(this.y);
+                const tailWag = Math.sin(this.attackTimer * 0.14) * 7;
+                const bulbGlow = Math.sin(this.attackTimer * 0.2) * 3;
+
+                const bulbX = dx + 68;
+                const bulbY = dy - 38;
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 2;
+                for (let a = -2.4; a <= -0.7; a += 0.42) {
+                    ctx.beginPath();
+                    ctx.moveTo(bulbX + Math.cos(a) * 19, bulbY + Math.sin(a) * 19);
+                    ctx.lineTo(bulbX + Math.cos(a) * (25 + bulbGlow * 0.5), bulbY + Math.sin(a) * (25 + bulbGlow * 0.5));
+                    ctx.stroke();
+                }
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(bulbX, bulbY, 14, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillRect(bulbX - 7, bulbY + 9, 14, 7);
+                ctx.strokeStyle = '#fef08a';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.arc(bulbX, bulbY + 2, 5, Math.PI, 0);
+                ctx.stroke();
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(bulbX - 6, bulbY + 16, 12, 6);
+
+                ctx.fillStyle = '#34a889';
+                ctx.beginPath();
+                ctx.moveTo(dx + 112, dy + 118);
+                ctx.lineTo(dx + 160, dy + 102 + tailWag);
+                ctx.lineTo(dx + 156, dy + 132 + tailWag);
+                ctx.lineTo(dx + 112, dy + 148);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(dx + 112, dy + 136);
+                ctx.lineTo(dx + 156, dy + 122 + tailWag);
+                ctx.lineTo(dx + 154, dy + 134 + tailWag);
+                ctx.lineTo(dx + 112, dy + 148);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#1e6b54';
+                for (let sy = dy + 56; sy <= dy + 118; sy += 16) {
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 113, sy);
+                    ctx.lineTo(dx + 127, sy + 7);
+                    ctx.lineTo(dx + 113, sy + 14);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#257a62';
+                ctx.fillRect(dx + 34, dy + 146, 28, 28);
+                ctx.beginPath();
+                ctx.moveTo(dx + 24, dy + 174);
+                ctx.lineTo(dx + 34, dy + 164);
+                ctx.lineTo(dx + 62, dy + 174);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#34a889';
+                ctx.fillRect(dx + 80, dy + 146, 28, 28);
+                ctx.beginPath();
+                ctx.moveTo(dx + 70, dy + 174);
+                ctx.lineTo(dx + 80, dy + 164);
+                ctx.lineTo(dx + 108, dy + 174);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#257a62';
+                ctx.beginPath();
+                ctx.roundRect(dx + 22, dy + 2, 18, 42, 8);
+                ctx.fill();
+                ctx.beginPath();
+                ctx.arc(dx + 31, dy + 4, 11, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillRect(dx + 33, dy - 14, 6, 16);
+
+                ctx.fillStyle = '#34a889';
+                ctx.beginPath();
+                ctx.roundRect(dx + 28, dy + 56, 88, 96, 26);
+                ctx.fill();
+
+                ctx.fillStyle = '#257a62';
+                ctx.beginPath();
+                ctx.arc(dx + 96, dy + 94, 5, 0, Math.PI * 2);
+                ctx.arc(dx + 102, dy + 106, 4, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.ellipse(dx + 56, dy + 114, 24, 34, 0, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#ca8a04';
+                ctx.lineWidth = 2;
+                for (let ly = dy + 92; ly <= dy + 136; ly += 11) {
+                    ctx.beginPath();
+                    ctx.moveTo(dx + 36, ly);
+                    ctx.quadraticCurveTo(dx + 56, ly - 4, dx + 76, ly);
+                    ctx.stroke();
+                }
+
+                ctx.fillStyle = '#34a889';
+                ctx.beginPath();
+                ctx.roundRect(dx + 46, dy + 72, 34, 16, 8);
+                ctx.fill();
+                ctx.strokeStyle = '#1e6b54';
+                ctx.lineWidth = 1.5;
+                ctx.stroke();
+
+                ctx.fillStyle = '#34a889';
+                ctx.beginPath();
+                ctx.roundRect(dx + 40, dy + 12, 72, 54, 22);
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.roundRect(dx - 4, dy + 28, 64, 22, 11);
+                ctx.fill();
+
+                ctx.fillStyle = '#134e4a';
+                ctx.beginPath();
+                ctx.ellipse(dx + 4, dy + 35, 3, 5, 0, 0, Math.PI * 2);
+                ctx.ellipse(dx + 13, dy + 35, 3, 5, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.moveTo(dx + 8, dy + 50);
+                ctx.quadraticCurveTo(dx + 34, dy + 68, dx + 62, dy + 48);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.fillStyle = '#ffffff';
+                [14, 28, 42].forEach(offsetX => {
+                    ctx.beginPath();
+                    ctx.moveTo(dx + offsetX, dy + 50);
+                    ctx.lineTo(dx + offsetX + 4, dy + 57);
+                    ctx.lineTo(dx + offsetX + 8, dy + 50);
+                    ctx.closePath();
+                    ctx.fill();
+                });
+
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(dx + 52, dy + 18, 13, 0, Math.PI * 2);
+                ctx.arc(dx + 76, dy + 18, 13, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#090d16';
+                ctx.beginPath();
+                ctx.arc(dx + 49, dy + 19, 6, 0, Math.PI * 2);
+                ctx.arc(dx + 72, dy + 19, 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#257a62';
+                ctx.beginPath();
+                ctx.ellipse(dx + 76, dy + 11, 14, 6, 0.12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#facc15';
+                ctx.font = 'bold 9px "Press Start 2P"';
+                ctx.textAlign = 'center';
+                ctx.fillText('JEFE FINAL: CODI', dx + 68, dy - 72);
+                ctx.textAlign = 'left';
+
+                ctx.fillStyle = '#090d16';
+                ctx.fillRect(dx + 12, dy - 66, 114, 10);
+                ctx.fillStyle = '#22c55e';
+                ctx.fillRect(dx + 12, dy - 66, 114 * (this.hp / this.maxHp), 10);
+                ctx.strokeStyle = '#facc15';
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(dx + 12, dy - 66, 114, 10);
+            }
+        }
+
         function buildLevel() {
             cityBuildings = [];
             cityTrees = [];
+            contraIslands = [];
+            junglePalms = [];
+            jungleVines = [];
             enemies = [];
             roadObstacles = [];
             terrainPoints = [];
             checkpoints = [];
+
+            if (currentLevel === 5) {
+                platforms = [
+                    { x: 0, y: 380, w: LEVEL5_END_X + 1000, h: 70 }
+                ];
+
+                [2000, 4000].forEach((cx, idx) => {
+                    checkpoints.push({
+                        x: cx,
+                        y: 318,
+                        w: 24,
+                        h: 62,
+                        activated: savedCheckpoint && savedCheckpoint.level === 5 && savedCheckpoint.x >= cx,
+                        label: `CP 5-${idx + 1}`
+                    });
+                });
+
+                let jx = 80;
+                let idx = 1;
+                while (jx < LEVEL5_END_X + 500) {
+                    junglePalms.push({
+                        x: jx,
+                        y: 380,
+                        height: 155 + (idx % 3) * 35,
+                        lean: (idx % 2 === 0 ? 1 : -1) * (10 + (idx % 3) * 4)
+                    });
+
+                    if (idx % 2 === 1) {
+                        jungleVines.push({
+                            x: jx + 85,
+                            length: 85 + (idx % 4) * 28
+                        });
+                    }
+
+                    if (idx % 2 === 0 && jx < LEVEL5_END_X - 250) {
+                        const platY = idx % 4 === 0 ? 275 : 305;
+                        platforms.push({
+                            x: jx + 20,
+                            y: platY,
+                            w: 125,
+                            h: 12
+                        });
+
+                        if (idx % 4 === 0) {
+                            enemies.push(new Enemy(jx + 68, platY - 42, 'SNIPER'));
+                        }
+                    }
+
+                    jx += 195 + (idx % 2) * 35;
+                    idx++;
+                }
+                return;
+            }
 
             if (currentLevel === 4) {
                 platforms = [];
@@ -1629,14 +2354,13 @@
             }
 
             if (currentLevel === 3) {
-                platforms = [
-                    { x: 0, y: 380, w: LEVEL3_END_X + 1200, h: 70 }
-                ];
+                // Nivel 3: Escenario clásico estilo Contra con cielo azul, montañas nevadas, acantilados rocosos y agua abajo
+                platforms = [];
 
                 [2000, 4000].forEach((cx, idx) => {
                     checkpoints.push({
                         x: cx,
-                        y: 318,
+                        y: 66,
                         w: 24,
                         h: 62,
                         activated: savedCheckpoint && savedCheckpoint.level === 3 && savedCheckpoint.x >= cx,
@@ -1644,28 +2368,34 @@
                     });
                 });
 
-                let bx = 140;
+                let ix = 80;
                 let idx = 1;
-                while (bx < LEVEL3_END_X + 400) {
-                    const bw = 110;
-                    const bh = 95 + (idx % 3) * 45;
-                    const by = 380 - bh;
-                    cityBuildings.push({
-                        x: bx,
-                        y: by,
-                        w: bw,
-                        h: bh,
-                        color: '#0f172a',
+                while (ix < LEVEL3_END_X + 900) {
+                    const iw = 230 + (idx % 3) * 55;
+                    const topY = idx % 2 === 0 ? 318 : 282;
+                    const hasStep = (idx % 3 !== 0);
+                    const stepTopY = topY + 34;
+
+                    contraIslands.push({
+                        x: ix,
+                        w: iw,
+                        topY: topY,
+                        hasStep: hasStep,
+                        stepW: Math.floor(iw * 0.45),
+                        stepTopY: stepTopY,
                         index: idx
                     });
 
-                    if (idx % 2 === 0 && bx > 500 && bx < LEVEL3_END_X - 300) {
-                        enemies.push(new Enemy(bx + bw / 2 - 23, by - 38, 'AA_TURRET'));
-                    } else if (idx % 3 === 1 && bx > 700 && bx < LEVEL3_END_X - 300) {
-                        enemies.push(new Enemy(bx + bw + 40, 342, 'AA_TURRET'));
+                    // Torretas antiaéreas sobre los acantilados o en lanchas sobre el agua
+                    if (ix > 480 && ix < LEVEL3_END_X - 280) {
+                        if (idx % 2 === 0) {
+                            enemies.push(new Enemy(ix + Math.floor(iw * 0.35), topY - 38, 'AA_TURRET'));
+                        } else if (idx % 3 === 1) {
+                            enemies.push(new Enemy(ix + iw + 32, 360, 'AA_TURRET'));
+                        }
                     }
 
-                    bx += 260;
+                    ix += iw + 95 + (idx % 2) * 35;
                     idx++;
                 }
                 return;
@@ -1687,13 +2417,14 @@
                     });
                 });
 
-                for (let ox = 650; ox < LEVEL2_END_X - 250; ox += 330 + ((ox % 3) * 55)) {
-                    const isBarrelPair = (ox / 330) % 2 === 0;
+                for (let ox = 720; ox < LEVEL2_END_X - 300; ox += 420 + ((ox % 3) * 60)) {
+                    const isBarrelPair = (ox / 420) % 2 === 0;
                     roadObstacles.push({
                         x: ox,
-                        y: isBarrelPair ? 344 : 348,
-                        w: isBarrelPair ? 34 : 42,
-                        h: isBarrelPair ? 36 : 32,
+                        y: 358,
+                        w: isBarrelPair ? 28 : 34,
+                        h: 22,
+                        hp: 3,
                         kind: isBarrelPair ? 'BARREL' : 'BARRICADE',
                         active: true
                     });
@@ -1814,6 +2545,7 @@
                     ? getTerrainY(savedCheckpoint.x + 58) - player.h
                     : (currentLevel === 3 ? 160 : (currentLevel === 2 ? 320 : 300));
                 player.weapon = savedCheckpoint.weapon || 'NORMAL';
+                player.shootCooldown = 0;
                 cameraX = Math.max(0, savedCheckpoint.x - 120);
                 gameState = 'PLAYING';
                 document.getElementById('overlay-screen').classList.add('hidden');
@@ -1861,6 +2593,7 @@
             player.vy = 0;
             player.hp = player.maxHp;
             player.invulnerable = 90;
+            player.shootCooldown = 0;
             player.setVehicleMode(2);
             gameState = 'PLAYING';
         }
@@ -1884,6 +2617,7 @@
             player.vy = 0;
             player.hp = player.maxHp;
             player.invulnerable = 90;
+            player.shootCooldown = 0;
             player.setVehicleMode(3);
             gameState = 'PLAYING';
         }
@@ -1908,6 +2642,31 @@
             player.vy = 0;
             player.hp = player.maxHp;
             player.invulnerable = 90;
+            player.shootCooldown = 0;
+            gameState = 'PLAYING';
+        }
+
+        function startLevel5() {
+            currentLevel = 5;
+            cameraX = 0;
+            frameCount = 0;
+            bossSpawned = false;
+            boss = null;
+            bullets = [];
+            enemyBullets = [];
+            powerups = [];
+            particles = [];
+            saveProgress(5, 110, player ? player.weapon : 'NORMAL');
+            buildLevel();
+
+            player.setVehicleMode(5);
+            player.x = 110;
+            player.y = 300;
+            player.vx = 0;
+            player.vy = 0;
+            player.hp = player.maxHp;
+            player.invulnerable = 90;
+            player.shootCooldown = 0;
             gameState = 'PLAYING';
         }
 
@@ -1923,8 +2682,8 @@
             if (victory) {
                 savedCheckpoint = null;
                 localStorage.removeItem('cloud_contra_checkpoint');
-                title.innerHTML = '¡CIUDAD <span class="text-emerald-400">ASEGURADA!</span>';
-                sub.textContent = `Has derrotado al Cyber-Commander y defendido la nube. Puntaje Final: ${score} pts.`;
+                title.innerHTML = '¡JUNGLA Y NUBE <span class="text-emerald-400">ASEGURADAS!</span>';
+                sub.textContent = `¡Has derrotado a CODI en la Jungla Cloud y completado los 5 niveles! Puntaje Final: ${score} pts.`;
             } else {
                 title.innerHTML = 'GAME <span class="text-red-500">OVER</span>';
                 sub.textContent = savedCheckpoint
@@ -1962,28 +2721,52 @@
                     enemies.push(new Enemy(cameraX + GAME_WIDTH + 30, 310, kind));
                 }
 
-                if (frameCount % 620 === 0) {
-                    const pType = Math.random() > 0.5 ? 'SPREAD' : 'LASER';
-                    powerups.push(new PowerUpCapsule(cameraX - 20, 145, pType));
+                if (frameCount % 880 === 0) {
+                    spawnLevelPowerup();
                 }
 
                 if (!bossSpawned && cameraX >= LEVEL_END_X) {
                     bossSpawned = true;
-                    boss = new MonolithBoss(cameraX + GAME_WIDTH - 140, 215);
+                    boss = new MonolithBoss(cameraX + GAME_WIDTH - 140, 215, 'ASIMO_IA');
+                    boss.hp = 130;
+                    boss.maxHp = 130;
                 }
             } else if (currentLevel === 2) {
                 if (!bossSpawned && frameCount % 230 === 0 && enemies.length < 5) {
                     enemies.push(new Enemy(cameraX + GAME_WIDTH + 40, 336, 'MOTO'));
                 }
 
-                if (frameCount % 520 === 0) {
-                    const pType = Math.random() > 0.5 ? 'SPREAD' : 'LASER';
-                    powerups.push(new PowerUpCapsule(cameraX - 20, 140, pType));
+                if (frameCount % 840 === 0) {
+                    spawnLevelPowerup();
                 }
 
                 roadObstacles.forEach(obs => {
                     if (!obs.active) return;
-                    if (checkRectCollision(player, obs)) {
+
+                    bullets.forEach(b => {
+                        if (b.active && obs.active &&
+                            b.x + b.radius > obs.x && b.x - b.radius < obs.x + obs.w &&
+                            b.y + b.radius > obs.y && b.y - b.radius < obs.y + obs.h) {
+                            if (!b.piercing) b.active = false;
+                            obs.hp--;
+                            if (obs.hp <= 0) {
+                                obs.active = false;
+                                score += 150;
+                                createExplosion(obs.x + obs.w / 2, obs.y + obs.h / 2, '#f97316', 18);
+                                playSound('explosion');
+                            } else {
+                                playSound('hit');
+                            }
+                        }
+                    });
+
+                    const jeepHitbox = {
+                        x: player.x + 12,
+                        y: player.y + 6,
+                        w: player.w - 24,
+                        h: player.h - 8
+                    };
+                    if (obs.active && checkRectCollision(jeepHitbox, obs)) {
                         obs.active = false;
                         createExplosion(obs.x + obs.w / 2, obs.y + obs.h / 2, '#f97316', 18);
                         player.takeDamage();
@@ -1992,9 +2775,9 @@
 
                 if (!bossSpawned && cameraX >= LEVEL2_END_X) {
                     bossSpawned = true;
-                    boss = new MonolithBoss(cameraX + GAME_WIDTH - 140, 215);
-                    boss.hp = 85;
-                    boss.maxHp = 85;
+                    boss = new MonolithBoss(cameraX + GAME_WIDTH - 140, 215, 'ROXS_DEV');
+                    boss.hp = 170;
+                    boss.maxHp = 170;
                 }
             } else if (currentLevel === 3) {
                 if (!bossSpawned && frameCount % 185 === 0 && enemies.length < 6) {
@@ -2002,16 +2785,15 @@
                     enemies.push(new Enemy(cameraX + GAME_WIDTH + 40, spawnY, 'JET'));
                 }
 
-                if (frameCount % 480 === 0) {
-                    const pType = Math.random() > 0.5 ? 'SPREAD' : 'LASER';
-                    powerups.push(new PowerUpCapsule(cameraX - 20, 120, pType));
+                if (frameCount % 780 === 0) {
+                    spawnLevelPowerup();
                 }
 
                 if (!bossSpawned && cameraX >= LEVEL3_END_X) {
                     bossSpawned = true;
-                    boss = new MonolithBoss(cameraX + GAME_WIDTH - 140, 195);
-                    boss.hp = 100;
-                    boss.maxHp = 100;
+                    boss = new MonolithBoss(cameraX + GAME_WIDTH - 140, 195, 'SANTA_DEV');
+                    boss.hp = 200;
+                    boss.maxHp = 200;
                 }
             } else if (currentLevel === 4) {
                 if (!bossSpawned && frameCount % 210 === 0 && enemies.length < 6) {
@@ -2019,17 +2801,30 @@
                     enemies.push(new Enemy(spawnX, getTerrainY(spawnX) - 34, 'MINI_TANK'));
                 }
 
-                if (frameCount % 500 === 0) {
-                    const pType = Math.random() > 0.5 ? 'SPREAD' : 'LASER';
-                    powerups.push(new PowerUpCapsule(cameraX - 20, 130, pType));
+                if (frameCount % 820 === 0) {
+                    spawnLevelPowerup();
                 }
 
                 if (!bossSpawned && cameraX >= LEVEL4_END_X) {
                     bossSpawned = true;
                     const bossX = cameraX + GAME_WIDTH - 140;
-                    boss = new MonolithBoss(bossX, getTerrainY(bossX + 56) - 165, true);
-                    boss.hp = 120;
-                    boss.maxHp = 120;
+                    boss = new MonolithBoss(bossX, getTerrainY(bossX + 56) - 165, 'BLACK_SHIRT_DEV');
+                    boss.hp = 240;
+                    boss.maxHp = 240;
+                }
+            } else if (currentLevel === 5) {
+                if (!bossSpawned && frameCount % 200 === 0 && enemies.length < 8) {
+                    const kind = frameCount % 400 === 0 ? 'HEAVY' : 'RUNNER';
+                    enemies.push(new Enemy(cameraX + GAME_WIDTH + 30, 310, kind));
+                }
+
+                if (frameCount % 800 === 0) {
+                    spawnLevelPowerup();
+                }
+
+                if (!bossSpawned && cameraX >= LEVEL5_END_X) {
+                    bossSpawned = true;
+                    boss = new CodiBoss(cameraX + GAME_WIDTH - 165, 205);
                 }
             }
 
@@ -2093,8 +2888,10 @@
                 if (p.active && checkRectCollision(player, p)) {
                     p.active = false;
                     player.weapon = p.type;
+                    player.shootCooldown = 0;
                     score += 300;
-                    createExplosion(p.x + p.w / 2, p.y + p.h / 2, '#38bdf8', 14);
+                    const burstColor = p.type === 'FLAME' ? '#ef4444' : (p.type === 'BLUE_HEAVY' ? '#38bdf8' : '#f59e0b');
+                    createExplosion(p.x + p.w / 2, p.y + p.h / 2, burstColor, 14);
                     playSound('powerup');
                 }
             });
@@ -2118,8 +2915,8 @@
                             boss.hp = 0;
                             boss.active = false;
                             enemyBullets = [];
-                            score += 2500;
-                            createExplosion(boss.x + boss.w / 2, boss.y + boss.h / 2, '#10b981', 45);
+                            score += currentLevel === 5 ? 5000 : 2500;
+                            createExplosion(boss.x + boss.w / 2, boss.y + boss.h / 2, '#10b981', 50);
                             playSound('explosion');
                             if (currentLevel === 1) {
                                 gameState = 'LEVEL_TRANSITION';
@@ -2136,9 +2933,14 @@
                                 setTimeout(() => {
                                     if (gameState === 'LEVEL_TRANSITION') startLevel4();
                                 }, 2400);
+                            } else if (currentLevel === 4) {
+                                gameState = 'LEVEL_TRANSITION';
+                                setTimeout(() => {
+                                    if (gameState === 'LEVEL_TRANSITION') startLevel5();
+                                }, 2400);
                             } else {
                                 gameState = 'VICTORY_PENDING';
-                                setTimeout(() => endGame(true), 800);
+                                setTimeout(() => endGame(true), 900);
                             }
                         }
                     }
@@ -2154,6 +2956,255 @@
         }
 
         function drawBackground() {
+            if (currentLevel === 3) {
+                // Cielo azul diurno estilo Contra clásico
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+                skyGrad.addColorStop(0, '#0284c7');
+                skyGrad.addColorStop(0.55, '#38bdf8');
+                skyGrad.addColorStop(1, '#bae6fd');
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+                // Nubes blancas suaves desplazándose lento
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+                for (let c = 0; c < 6; c++) {
+                    const cx = ((c * 170) - (cameraX * 0.12)) % (GAME_WIDTH + 120);
+                    const finalCx = cx < -80 ? cx + GAME_WIDTH + 120 : cx;
+                    const cy = 58 + (c % 3) * 28;
+                    ctx.beginPath();
+                    ctx.arc(finalCx, cy, 18, 0, Math.PI * 2);
+                    ctx.arc(finalCx + 18, cy - 5, 22, 0, Math.PI * 2);
+                    ctx.arc(finalCx + 38, cy, 17, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Montañas nevadas icónicas de Contra (picos blancos con sombra gris/azulada)
+                for (let m = -1; m < 7; m++) {
+                    const mx = (m * 165) - ((cameraX * 0.22) % 165);
+                    const peakH = 125 + (Math.abs(m) % 3) * 28;
+                    const baseW = 155;
+                    const baseY = 395;
+
+                    // Cuerpo rocoso azulado de la montaña
+                    ctx.fillStyle = '#475569';
+                    ctx.beginPath();
+                    ctx.moveTo(mx, baseY);
+                    ctx.lineTo(mx + baseW / 2, baseY - peakH);
+                    ctx.lineTo(mx + baseW, baseY);
+                    ctx.closePath();
+                    ctx.fill();
+
+                    // Nieve blanca brillante en la cima con borde dentado
+                    ctx.fillStyle = '#f8fafc';
+                    ctx.beginPath();
+                    ctx.moveTo(mx + baseW * 0.24, baseY - peakH * 0.48);
+                    ctx.lineTo(mx + baseW / 2, baseY - peakH);
+                    ctx.lineTo(mx + baseW * 0.76, baseY - peakH * 0.48);
+                    ctx.lineTo(mx + baseW * 0.64, baseY - peakH * 0.56);
+                    ctx.lineTo(mx + baseW * 0.52, baseY - peakH * 0.45);
+                    ctx.lineTo(mx + baseW * 0.38, baseY - peakH * 0.55);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                // Agua azul vibrante de fondo (océano profundo)
+                ctx.fillStyle = '#0066ff';
+                ctx.fillRect(0, 392, GAME_WIDTH, 58);
+
+                // Acantilados rocosos estilo Contra con rocas doradas/marrones, césped verde y palmeras
+                contraIslands.forEach(isl => {
+                    if (isl.x + isl.w < cameraX - 40 || isl.x > cameraX + GAME_WIDTH + 40) return;
+                    const dx = Math.floor(isl.x - cameraX);
+                    const mainW = isl.hasStep ? isl.w - isl.stepW : isl.w;
+
+                    // Palmeras tropicales detrás del césped
+                    for (let px = dx + 22; px < dx + mainW - 18; px += 46) {
+                        ctx.fillStyle = '#78350f';
+                        ctx.fillRect(px - 3, isl.topY - 34, 6, 34);
+                        ctx.fillStyle = '#15803d';
+                        ctx.beginPath();
+                        ctx.ellipse(px - 12, isl.topY - 34, 14, 5, -0.35, 0, Math.PI * 2);
+                        ctx.ellipse(px + 12, isl.topY - 34, 14, 5, 0.35, 0, Math.PI * 2);
+                        ctx.ellipse(px, isl.topY - 38, 12, 5, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+
+                    // Arbustos verde claro sobre el borde
+                    ctx.fillStyle = '#22c55e';
+                    for (let bx = dx + 10; bx < dx + mainW - 8; bx += 22) {
+                        ctx.beginPath();
+                        ctx.arc(bx, isl.topY - 3, 9, Math.PI, 0);
+                        ctx.fill();
+                    }
+
+                    // Base oscura de roca del acantilado principal
+                    const cliffH = 398 - isl.topY;
+                    ctx.fillStyle = '#422006';
+                    ctx.fillRect(dx, isl.topY, mainW, cliffH);
+
+                    // Bloques de roca dorada/ocre texturizada estilo NES Contra
+                    for (let ry = isl.topY + 12; ry < 392; ry += 22) {
+                        for (let rx = dx + 4; rx < dx + mainW - 16; rx += 24) {
+                            ctx.fillStyle = '#a16207';
+                            ctx.beginPath();
+                            ctx.roundRect(rx, ry, 20, 18, 4);
+                            ctx.fill();
+                            ctx.fillStyle = '#eab308';
+                            ctx.fillRect(rx + 2, ry + 2, 10, 6);
+                        }
+                    }
+
+                    // Franja superior de césped verde brillante
+                    ctx.fillStyle = '#16a34a';
+                    ctx.fillRect(dx - 2, isl.topY, mainW + 4, 10);
+                    ctx.fillStyle = '#4ade80';
+                    ctx.fillRect(dx - 2, isl.topY, mainW + 4, 4);
+
+                    // Escalón lateral más bajo (como en la imagen de Contra)
+                    if (isl.hasStep) {
+                        const sx = dx + mainW;
+                        const sw = isl.stepW;
+                        const sh = 398 - isl.stepTopY;
+
+                        ctx.fillStyle = '#422006';
+                        ctx.fillRect(sx, isl.stepTopY, sw, sh);
+
+                        for (let ry = isl.stepTopY + 11; ry < 392; ry += 22) {
+                            for (let rx = sx + 4; rx < sx + sw - 14; rx += 24) {
+                                ctx.fillStyle = '#a16207';
+                                ctx.beginPath();
+                                ctx.roundRect(rx, ry, 20, 18, 4);
+                                ctx.fill();
+                                ctx.fillStyle = '#eab308';
+                                ctx.fillRect(rx + 2, ry + 2, 10, 6);
+                            }
+                        }
+
+                        ctx.fillStyle = '#16a34a';
+                        ctx.fillRect(sx, isl.stepTopY, sw + 2, 10);
+                        ctx.fillStyle = '#4ade80';
+                        ctx.fillRect(sx, isl.stepTopY, sw + 2, 4);
+                    }
+
+                    // Espuma blanca animada donde el acantilado toca el agua
+                    const foamShift = Math.sin(frameCount * 0.15 + isl.index) * 4;
+                    ctx.fillStyle = '#ffffff';
+                    for (let fx = dx - 6; fx < dx + isl.w + 6; fx += 14) {
+                        ctx.fillRect(fx + foamShift, 395, 9, 4);
+                    }
+                });
+
+                // Olas y destellos en el agua azul inferior
+                ctx.fillStyle = '#38bdf8';
+                for (let wx = 0; wx < GAME_WIDTH + 60; wx += 48) {
+                    const waveX = wx - ((cameraX + frameCount * 0.8) % 48);
+                    ctx.fillRect(waveX, 412, 22, 3);
+                    ctx.fillRect(waveX + 16, 430, 18, 3);
+                }
+                return;
+            }
+
+            if (currentLevel === 5) {
+                const grad = ctx.createLinearGradient(0, 0, 0, GAME_HEIGHT);
+                grad.addColorStop(0, '#022c22');
+                grad.addColorStop(0.6, '#064e3b');
+                grad.addColorStop(1, '#052e16');
+                ctx.fillStyle = grad;
+                ctx.fillRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+                ctx.fillStyle = 'rgba(254, 240, 138, 0.7)';
+                for (let i = 0; i < 30; i++) {
+                    const sx = ((i * 113) - cameraX * 0.08) % GAME_WIDTH;
+                    const finalX = sx < 0 ? sx + GAME_WIDTH : sx;
+                    const sy = (i * 47) % 160;
+                    ctx.fillRect(finalX, sy, 2, 2);
+                }
+
+                ctx.fillStyle = '#065f46';
+                for (let i = -1; i < 10; i++) {
+                    const mx = (i * 140) - ((cameraX * 0.2) % 140);
+                    ctx.beginPath();
+                    ctx.moveTo(mx - 30, 380);
+                    ctx.lineTo(mx + 60, 210);
+                    ctx.lineTo(mx + 150, 380);
+                    ctx.closePath();
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = '#052e16';
+                ctx.fillRect(0, 0, GAME_WIDTH, 28);
+                for (let fx = -20; fx < GAME_WIDTH + 40; fx += 38) {
+                    const leafX = fx - (cameraX * 0.4) % 38;
+                    ctx.fillStyle = '#14532d';
+                    ctx.beginPath();
+                    ctx.arc(leafX, 26, 22, 0, Math.PI);
+                    ctx.fill();
+                }
+
+                jungleVines.forEach(v => {
+                    if (v.x < cameraX - 40 || v.x > cameraX + GAME_WIDTH + 40) return;
+                    const vx = Math.floor(v.x - cameraX);
+                    const sway = Math.sin(frameCount * 0.04 + v.x * 0.02) * 5;
+                    ctx.strokeStyle = '#15803d';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.moveTo(vx, 20);
+                    ctx.quadraticCurveTo(vx + sway, v.length / 2, vx + sway * 1.4, v.length);
+                    ctx.stroke();
+
+                    ctx.fillStyle = '#22c55e';
+                    ctx.beginPath();
+                    ctx.ellipse(vx + sway * 0.7, v.length * 0.55, 6, 3, 0.4, 0, Math.PI * 2);
+                    ctx.ellipse(vx + sway * 1.4, v.length, 6, 3, -0.4, 0, Math.PI * 2);
+                    ctx.fill();
+                });
+
+                junglePalms.forEach(p => {
+                    if (p.x + 90 < cameraX || p.x - 90 > cameraX + GAME_WIDTH) return;
+                    const px = Math.floor(p.x - cameraX);
+                    const py = Math.floor(p.y);
+                    const topX = px + p.lean;
+                    const topY = py - p.height;
+
+                    ctx.strokeStyle = '#78350f';
+                    ctx.lineWidth = 14;
+                    ctx.beginPath();
+                    ctx.moveTo(px, py);
+                    ctx.quadraticCurveTo(px + p.lean * 0.4, py - p.height * 0.5, topX, topY);
+                    ctx.stroke();
+
+                    ctx.strokeStyle = '#92400e';
+                    ctx.lineWidth = 2;
+                    for (let step = 18; step < p.height; step += 20) {
+                        const ratio = step / p.height;
+                        const rx = px + p.lean * ratio;
+                        const ry = py - step;
+                        ctx.beginPath();
+                        ctx.moveTo(rx - 7, ry);
+                        ctx.lineTo(rx + 7, ry - 3);
+                        ctx.stroke();
+                    }
+
+                    ctx.fillStyle = '#451a03';
+                    ctx.beginPath();
+                    ctx.arc(topX - 6, topY + 6, 5, 0, Math.PI * 2);
+                    ctx.arc(topX + 6, topY + 6, 5, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = '#16a34a';
+                    [-1.1, -0.5, 0.5, 1.1].forEach(ang => {
+                        ctx.save();
+                        ctx.translate(topX, topY);
+                        ctx.rotate(ang);
+                        ctx.beginPath();
+                        ctx.ellipse(34, 0, 38, 10, 0, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.restore();
+                    });
+                });
+                return;
+            }
+
             ctx.fillStyle = '#ffffff';
             for (let i = 0; i < 40; i++) {
                 const sx = ((i * 97) - cameraX * 0.1) % GAME_WIDTH;
@@ -2261,13 +3312,21 @@
             const progress = Math.min(1, cameraX / targetEnd);
             ctx.fillStyle = '#1e293b';
             ctx.fillRect(465, 16, 130, 10);
-            ctx.fillStyle = currentLevel === 4 ? '#f8fafc' : (currentLevel === 3 ? '#38bdf8' : (currentLevel === 2 ? '#f59e0b' : '#10b981'));
+            ctx.fillStyle = currentLevel === 5 ? '#22c55e' : (currentLevel === 4 ? '#34d399' : (currentLevel === 3 ? '#ef4444' : (currentLevel === 2 ? '#f472b6' : '#38bdf8')));
             ctx.fillRect(465, 16, 130 * progress, 10);
             ctx.strokeStyle = '#64748b';
             ctx.strokeRect(465, 16, 130, 10);
 
-            const weaponLabel = player.weapon === 'SPREAD' ? 'LAMBDA [S]' : (player.weapon === 'LASER' ? 'BEDROCK [L]' : 'EC2 [N]');
-            ctx.fillStyle = player.weapon === 'SPREAD' ? '#f59e0b' : (player.weapon === 'LASER' ? '#38bdf8' : '#94a3b8');
+            const weaponLabel = player.weapon === 'SPREAD'
+                ? 'TRIPLE [L]'
+                : (player.weapon === 'BLUE_HEAVY'
+                    ? 'AZUL [B]'
+                    : (player.weapon === 'FLAME' ? 'FUEGO [F]' : 'EC2 [N]'));
+            ctx.fillStyle = player.weapon === 'SPREAD'
+                ? '#f59e0b'
+                : (player.weapon === 'BLUE_HEAVY'
+                    ? '#38bdf8'
+                    : (player.weapon === 'FLAME' ? '#ef4444' : '#94a3b8'));
             ctx.fillText(weaponLabel, 615, 26);
         }
 
@@ -2275,7 +3334,9 @@
             ctx.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
             drawBackground();
 
-            if (currentLevel === 4 && terrainPoints.length > 0) {
+            if (currentLevel === 3) {
+                // El agua y acantilados del Nivel 3 ya se dibujan en drawBackground()
+            } else if (currentLevel === 4 && terrainPoints.length > 0) {
                 const startIdx = Math.max(0, Math.floor(cameraX / 80) - 1);
                 const endIdx = Math.min(terrainPoints.length - 1, Math.ceil((cameraX + GAME_WIDTH) / 80) + 1);
 
@@ -2299,6 +3360,27 @@
                     else ctx.lineTo(sx, sy);
                 }
                 ctx.stroke();
+            } else if (currentLevel === 5) {
+                platforms.forEach((plat, idx) => {
+                    if (plat.x + plat.w < cameraX || plat.x > cameraX + GAME_WIDTH) return;
+                    const dx = Math.floor(plat.x - cameraX);
+                    if (idx === 0) {
+                        ctx.fillStyle = '#16a34a';
+                        ctx.fillRect(dx, plat.y - 6, plat.w, 8);
+                        ctx.fillStyle = '#451a03';
+                        ctx.fillRect(dx, plat.y + 2, plat.w, plat.h);
+                        ctx.fillStyle = '#78350f';
+                        for (let gx = 0; gx < GAME_WIDTH + 60; gx += 60) {
+                            const stoneX = gx - (cameraX % 60);
+                            ctx.fillRect(stoneX, plat.y + 18, 22, 10);
+                        }
+                    } else {
+                        ctx.fillStyle = '#78350f';
+                        ctx.fillRect(dx, plat.y, plat.w, plat.h);
+                        ctx.fillStyle = '#22c55e';
+                        ctx.fillRect(dx, plat.y, plat.w, 4);
+                    }
+                });
             } else {
                 platforms.forEach((plat, idx) => {
                     if (plat.x + plat.w < cameraX || plat.x > cameraX + GAME_WIDTH) return;
@@ -2350,20 +3432,20 @@
                 const oy = Math.floor(obs.y);
                 if (obs.kind === 'BARREL') {
                     ctx.fillStyle = '#dc2626';
-                    ctx.fillRect(ox, oy, 15, obs.h);
-                    ctx.fillRect(ox + 18, oy + 4, 15, obs.h - 4);
+                    ctx.fillRect(ox, oy, 12, obs.h);
+                    ctx.fillRect(ox + 15, oy + 3, 12, obs.h - 3);
                     ctx.fillStyle = '#fbbf24';
-                    ctx.fillRect(ox, oy + 10, 15, 4);
-                    ctx.fillRect(ox + 18, oy + 14, 15, 4);
+                    ctx.fillRect(ox, oy + 6, 12, 3);
+                    ctx.fillRect(ox + 15, oy + 9, 12, 3);
                 } else {
                     ctx.fillStyle = '#475569';
-                    ctx.fillRect(ox + 4, oy + 14, 6, 18);
-                    ctx.fillRect(ox + obs.w - 10, oy + 14, 6, 18);
+                    ctx.fillRect(ox + 3, oy + 10, 5, 12);
+                    ctx.fillRect(ox + obs.w - 8, oy + 10, 5, 12);
                     ctx.fillStyle = '#f59e0b';
-                    ctx.fillRect(ox, oy, obs.w, 14);
+                    ctx.fillRect(ox, oy, obs.w, 10);
                     ctx.fillStyle = '#090d16';
-                    for (let sx = ox + 4; sx < ox + obs.w - 4; sx += 12) {
-                        ctx.fillRect(sx, oy, 6, 14);
+                    for (let sx = ox + 3; sx < ox + obs.w - 3; sx += 10) {
+                        ctx.fillRect(sx, oy, 5, 10);
                     }
                 }
             });
@@ -2397,37 +3479,45 @@
 
             if (gameState === 'LEVEL_TRANSITION') {
                 ctx.fillStyle = 'rgba(9, 13, 22, 0.85)';
-                ctx.fillRect(130, 150, 540, 140);
+                ctx.fillRect(110, 150, 580, 140);
                 ctx.strokeStyle = '#f59e0b';
                 ctx.lineWidth = 3;
-                ctx.strokeRect(130, 150, 540, 140);
+                ctx.strokeRect(110, 150, 580, 140);
                 ctx.fillStyle = '#10b981';
                 ctx.font = '14px "Press Start 2P"';
                 ctx.textAlign = 'center';
                 if (currentLevel === 1) {
-                    ctx.fillText('¡SECTOR 1 DESPEJADO!', GAME_WIDTH / 2, 195);
-                    ctx.fillStyle = '#fbbf24';
+                    ctx.fillText('¡ROBOT IA DERROTADO!', GAME_WIDTH / 2, 195);
+                    ctx.fillStyle = '#f472b6';
                     ctx.font = '11px "Press Start 2P"';
-                    ctx.fillText('NIVEL 2: ASALTO EN JEEP DE GUERRA', GAME_WIDTH / 2, 230);
+                    ctx.fillText('NIVEL 2: JEEP VS ROXS DEV', GAME_WIDTH / 2, 230);
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = '9px "Press Start 2P"';
                     ctx.fillText('SALTA OBSTÁCULOS Y DERRIBA LAS MOTOS', GAME_WIDTH / 2, 260);
                 } else if (currentLevel === 2) {
                     ctx.fillText('¡AUTOPISTA DESPEJADA!', GAME_WIDTH / 2, 195);
-                    ctx.fillStyle = '#38bdf8';
+                    ctx.fillStyle = '#ef4444';
                     ctx.font = '11px "Press Start 2P"';
-                    ctx.fillText('NIVEL 3: ASALTO AÉREO EN HELICÓPTERO', GAME_WIDTH / 2, 230);
+                    ctx.fillText('NIVEL 3: ASALTO AÉREO VS SANTA DEV', GAME_WIDTH / 2, 230);
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = '9px "Press Start 2P"';
                     ctx.fillText('DESTRUYE ANTIAÉREOS Y AVIONES CAZA', GAME_WIDTH / 2, 260);
-                } else {
+                } else if (currentLevel === 3) {
                     ctx.fillText('¡CIELOS DESPEJADOS!', GAME_WIDTH / 2, 195);
-                    ctx.fillStyle = '#f8fafc';
+                    ctx.fillStyle = '#34d399';
                     ctx.font = '11px "Press Start 2P"';
-                    ctx.fillText('NIVEL 4: BATALLA DE TANQUES EN COLINAS', GAME_WIDTH / 2, 230);
+                    ctx.fillText('NIVEL 4: TANQUES VS DEV FACILITO', GAME_WIDTH / 2, 230);
                     ctx.fillStyle = '#cbd5e1';
                     ctx.font = '9px "Press Start 2P"';
-                    ctx.fillText('DESTRUYE TANQUECITOS Y AL JEFE BLANCO', GAME_WIDTH / 2, 260);
+                    ctx.fillText('SUPERA LAS COLINAS Y AL DEV DE POLERA NEGRA', GAME_WIDTH / 2, 260);
+                } else {
+                    ctx.fillText('¡COLINAS DESPEJADAS!', GAME_WIDTH / 2, 195);
+                    ctx.fillStyle = '#facc15';
+                    ctx.font = '11px "Press Start 2P"';
+                    ctx.fillText('NIVEL 5: LA JUNGLA DE CODI', GAME_WIDTH / 2, 230);
+                    ctx.fillStyle = '#22c55e';
+                    ctx.font = '9px "Press Start 2P"';
+                    ctx.fillText('¡AVANZA A PIE Y ENFRENTA A CODI!', GAME_WIDTH / 2, 260);
                 }
                 ctx.textAlign = 'left';
             }
@@ -2489,7 +3579,6 @@
             }
         });
 
-        // Conexión Real con AWS Lambda + DynamoDB + Bedrock
         function renderLeaderboard(latestBriefing = '') {
             const list = document.getElementById('leaderboard-list');
             const briefingBox = document.getElementById('bedrock-briefing-box');
@@ -2535,7 +3624,7 @@
             const nameInput = document.getElementById('player-name');
             const alias = (nameInput.value.trim() || 'DEV_ANON').toUpperCase();
             const statusBadge = document.getElementById('aws-status');
-            const serviceUsed = player && player.weapon === 'LASER' ? 'Bedrock' : 'Lambda';
+            const serviceUsed = (player && (player.weapon === 'BLUE_HEAVY' || player.weapon === 'FLAME')) ? 'Bedrock' : 'Lambda';
 
             statusBadge.textContent = 'POST /scores...';
             statusBadge.className = 'text-amber-400 font-mono';
